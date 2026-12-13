@@ -43,6 +43,18 @@
 flatpak install --user ./wayvr-translator-*-x86_64.flatpak
 ```
 
+*（可选）校验发布包的构建设明（GitHub Attestation 与 SLSA Build L3）：*
+
+```bash
+# GitHub Artifact Attestation
+gh attestation verify ./wayvr-translator-*-x86_64.flatpak -R AceDroidX/wayvr-translator
+
+# SLSA v1.0 Build L3 Provenance（.intoto.jsonl）
+slsa-verifier verify-artifact ./wayvr-translator-*-x86_64.flatpak \
+  --provenance-path ./wayvr-translator-*-x86_64.flatpak.intoto.jsonl \
+  --source-uri github.com/AceDroidX/wayvr-translator
+```
+
 ### 方式二：本地源码构建
 
 确保系统已通过 Flathub 安装 `org.flatpak.Builder`，然后执行：

@@ -43,6 +43,18 @@ Download the latest `wayvr-translator-*-x86_64.flatpak` from the [Releases](../.
 flatpak install --user ./wayvr-translator-*-x86_64.flatpak
 ```
 
+*(Optional) Verify build provenance (GitHub Attestation & SLSA Build L3):*
+
+```bash
+# GitHub Artifact Attestation
+gh attestation verify ./wayvr-translator-*-x86_64.flatpak -R AceDroidX/wayvr-translator
+
+# SLSA v1.0 Build L3 Provenance (.intoto.jsonl)
+slsa-verifier verify-artifact ./wayvr-translator-*-x86_64.flatpak \
+  --provenance-path ./wayvr-translator-*-x86_64.flatpak.intoto.jsonl \
+  --source-uri github.com/AceDroidX/wayvr-translator
+```
+
 ### Option 2: Build from Source
 
 Make sure `org.flatpak.Builder` is installed from Flathub, then run:

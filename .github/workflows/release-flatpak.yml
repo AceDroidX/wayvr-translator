@@ -11,14 +11,31 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
 
 jobs:
-  build-flatpak:
+  build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    outputs:
+      hashes: ${{ steps.bundle.outputs.hashes }}
+      bundle: ${{ steps.bundle.outputs.bundle }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Normalize source timestamps (SOURCE_DATE_EPOCH)
+        run: |
+          EPOCH="$(git log -1 --format=%ct)"
+          echo "SOURCE_DATE_EPOCH=${EPOCH}" >> "$GITHUB_ENV"
+          find bin data src tests io.github.acedroidx.WayVRTranslator.yml -type f \
+            -exec touch -h -d "@${EPOCH}" {} +
 
       - name: Install Flatpak and flatpak-builder
         run: |
@@ -45,7 +62,7 @@ jobs:
           dbus-run-session -- flatpak run --command=python3 io.github.acedroidx.WayVRTranslator \
             -m unittest discover -s /app/share/wayvr-translator/tests -v
 
-      - name: Export .flatpak bundle
+      - name: Export .flatpak bundle & reproducibility metadata
         id: bundle
         run: |
           if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
@@ -59,22 +76,76 @@ jobs:
             "${BUNDLE}" \
             io.github.acedroidx.WayVRTranslator \
             --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo
-          sha256sum "${BUNDLE}" > SHA256SUMS.txt
+
+          # Deterministic SHA256 manifest of all files inside /app
+          (
+            cd .flatpak-build/files
+            find . -type f ! -path '*/__pycache__/*' | LC_ALL=C sort | xargs sha256sum
+          ) > APP_TREE_SHA256SUMS.txt
+
+          # Record exact runtime/SDK commits and build metadata
+          {
+            echo "git_commit=${GITHUB_SHA}"
+            echo "git_ref=${GITHUB_REF}"
+            echo "source_date_epoch=${SOURCE_DATE_EPOCH}"
+            echo "gnome_platform_commit=$(flatpak info --show-commit org.gnome.Platform//51)"
+            echo "gnome_sdk_commit=$(flatpak info --show-commit org.gnome.Sdk//51)"
+          } > BUILD_INFO.txt
+
+          sha256sum "${BUNDLE}" APP_TREE_SHA256SUMS.txt BUILD_INFO.txt > SHA256SUMS.txt
+          HASHES="$(sha256sum "${BUNDLE}" | base64 -w0)"
           echo "bundle=${BUNDLE}" >> "$GITHUB_OUTPUT"
+          echo "hashes=${HASHES}" >> "$GITHUB_OUTPUT"
+
+      - name: Generate GitHub build provenance attestation
+        if: github.event_name != 'pull_request'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ steps.bundle.outputs.bundle }}
 
       - name: Upload CI Artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wayvr-translator-flatpak
           path: |
             ${{ steps.bundle.outputs.bundle }}
             SHA256SUMS.txt
+            APP_TREE_SHA256SUMS.txt
+            BUILD_INFO.txt
 
-      - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v3
+  provenance:
+    needs: [build]
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      actions: read
+      id-token: write
+      contents: read
+    uses: slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@v2.1.0
+    with:
+      base64-subjects: ${{ needs.build.outputs.hashes }}
+      provenance-name: ${{ needs.build.outputs.bundle }}.intoto.jsonl
+      upload-assets: false
+
+  release:
+    needs: [build, provenance]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download build & SLSA L3 provenance artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Publish immutable-compatible GitHub Release
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           generate_release_notes: true
           files: |
-            ${{ steps.bundle.outputs.bundle }}
-            SHA256SUMS.txt
+            release-assets/${{ needs.build.outputs.bundle }}
+            release-assets/${{ needs.build.outputs.bundle }}.intoto.jsonl
+            release-assets/SHA256SUMS.txt
+            release-assets/APP_TREE_SHA256SUMS.txt
+            release-assets/BUILD_INFO.txt

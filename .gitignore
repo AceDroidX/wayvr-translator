@@ -5,3 +5,5 @@ __pycache__/
 .flatpak-repo/
 *.flatpak
 SHA256SUMS.txt
+APP_TREE_SHA256SUMS.txt
+BUILD_INFO.txt
