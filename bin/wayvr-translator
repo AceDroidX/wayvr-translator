@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export PYTHONPATH="/app/share/wayvr-translator${PYTHONPATH:+:$PYTHONPATH}"
+exec python3 -m wayvr_translator.main "$@"

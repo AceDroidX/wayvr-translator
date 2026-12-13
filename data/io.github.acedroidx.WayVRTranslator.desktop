@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=WayVR Translator
+GenericName=VR Screenshot Translator
+Comment=Real-time PipeWire screenshot translator for WayVR
+Exec=wayvr-translator
+Icon=io.github.acedroidx.WayVRTranslator
+Terminal=false
+Categories=Utility;Graphics;
+StartupNotify=true

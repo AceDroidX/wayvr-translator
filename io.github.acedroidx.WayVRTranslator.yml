@@ -1,0 +1,27 @@
+id: io.github.acedroidx.WayVRTranslator
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+command: wayvr-translator
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  - --filesystem=xdg-config/wayvr:create
+  - --filesystem=xdg-run/pipewire-0:ro
+modules:
+  - name: wayvr-translator
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 bin/wayvr-translator /app/bin/wayvr-translator
+      - mkdir -p /app/share/wayvr-translator/wayvr
+      - cp -r src/wayvr_translator /app/share/wayvr-translator/
+      - cp -r tests /app/share/wayvr-translator/
+      - install -Dm644 data/wayvr/panel.xml /app/share/wayvr-translator/wayvr/panel.xml
+      - install -Dm644 data/io.github.acedroidx.WayVRTranslator.desktop /app/share/applications/io.github.acedroidx.WayVRTranslator.desktop
+      - install -Dm644 data/io.github.acedroidx.WayVRTranslator.svg /app/share/icons/hicolor/scalable/apps/io.github.acedroidx.WayVRTranslator.svg
+    sources:
+      - type: dir
+        path: .
